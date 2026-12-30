@@ -2,6 +2,9 @@ import defaults from "./pages.js";
 
 const GAMES = [["sims-1", "The Sims"], ["sims-2", "The Sims 2"], ["sims-3", "The Sims 3"], ["sims-4", "The Sims 4"]];
 const TOPICS = [["favorite-mods", "Favorite Mods"], ["save-file-diaries", "Save File Diaries"], ["sims", "Sims"], ["tutorials", "Tutorials"]];
+const SITE = "https://sokrucial.com";
+const DESCRIPTION = "SoKrucial Sims: save file diaries, world building, tutorials and downloads for The Sims games, by Kyla.";
+const PAGES = { about: "About", faqs: "FAQs", privacy: "Privacy Policy" };
 const PER_PAGE = 8;
 const MAX_UPLOAD = 90 * 1024 * 1024;
 const IMAGE_TYPES = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" };
@@ -49,12 +52,26 @@ function respond(body, status = 200, extra = {}) {
     "content-security-policy": "default-src 'self'; img-src 'self' https:; style-src 'self'; frame-ancestors 'none'; form-action 'self'",
     "x-content-type-options": "nosniff", "referrer-policy": "same-origin", ...extra } });
 }
-function layout(title, path, main, posts = [], status = 200) {
+function layout(title, path, main, posts = [], status = 200, seo = {}) {
+  const fullTitle = path === "/" ? "SoKrucial Sims | A Sims blog" : `${title} | SoKrucial Sims`;
+  const description = esc(seo.description || DESCRIPTION);
+  const canonical = esc(SITE + path);
+  const image = esc(seo.image ? SITE + seo.image : SITE + "/logo.png");
+  const hidden = status !== 200 || path === "/admin" || path === "/search";
+  const head = `<meta name="description" content="${description}">
+${hidden ? '<meta name="robots" content="noindex">' : `<link rel="canonical" href="${canonical}">`}
+<meta property="og:type" content="${seo.image !== undefined ? "article" : "website"}">
+<meta property="og:title" content="${esc(fullTitle)}">
+<meta property="og:description" content="${description}">
+<meta property="og:url" content="${canonical}">
+<meta property="og:image" content="${image}">`;
   const link = (href, label) => `<a href="${href}"${path === href ? ' aria-current="page"' : ""}>${label}</a>`;
   const games = GAMES.map(([g, name]) => `<li>${link(`/category/${g}`, name)}<ul class="sub-menu">${TOPICS.map(([t, l]) => `<li>${link(`/category/${g}/${t}`, l)}</li>`).join("")}</ul></li>`).join("");
   const recent = posts.slice(0, 4).map((p) => `<li><a href="/post/${p.slug}">${esc(p.title)}</a></li>`).join("");
   return respond(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(title)} | SoKrucial Sims</title><link rel="stylesheet" href="/style.css"></head><body><div class="wrap">
+<title>${esc(fullTitle)}</title>
+${head}
+<link rel="stylesheet" href="/style.css"></head><body><div class="wrap">
 <header><a class="logo" href="/"><img src="/logo.png" alt="SoKrucial Sims"></a>
 <nav class="nav" aria-label="Main"><ul><li>${link("/", "Home")}</li><li>${link("/about", "About")}</li><li>${link("/faqs", "FAQs")}</li>${games}</ul></nav></header>
 <div class="layout"><main>${main}</main>
@@ -64,7 +81,7 @@ function layout(title, path, main, posts = [], status = 200) {
 <p>On this blog, you will find save file diaries, world building, tutorials, and more for all Sims games.</p>
 <form class="search-form" action="/search"><input class="search-field" name="q" aria-label="Search" placeholder="Search"> <button class="search-submit">Search</button></form>
 ${recent ? `<h3>Recent Posts</h3><ul>${recent}</ul>` : ""}</aside></div>
-<footer>&copy; ${new Date().getFullYear()} SoKrucial Sims. A fan blog, not affiliated with or endorsed by Electronic Arts.</footer></div></body></html>`, status);
+<footer>&copy; ${new Date().getFullYear()} SoKrucial Sims. A fan blog, not affiliated with or endorsed by Electronic Arts. <a href="/privacy">Privacy Policy</a></footer></div></body></html>`, status);
 }
 const sectionName = (s) => { const [g, t] = s.split("/"); return `${GAMES.find((x) => x[0] === g)?.[1] ?? ""}${t ? " · " + (TOPICS.find((x) => x[0] === t)?.[1] ?? "") : ""}`; };
 const meta = (p) => `<p class="meta">${esc(p.date)} · <a href="/category/${p.section}">${sectionName(p.section)}</a></p>`;
@@ -129,7 +146,7 @@ async function admin(request, env, url) {
     const files = (k) => form.getAll(k).filter((f) => typeof f === "object" && f.size > 0);
     if (url.pathname === "/admin/logout") return redirect("/", cookie("", 0));
     if (url.pathname === "/admin/page") {
-      const name = text("name") === "faqs" ? "faqs" : "about";
+      const name = Object.hasOwn(PAGES, text("name")) ? text("name") : "about";
       await save(env, (d) => { d.pages[name] = text("body"); });
       return redirect("/" + name);
     }
@@ -169,13 +186,14 @@ async function admin(request, env, url) {
     return p ? adminPage(postForm(p)) : redirect("/admin");
   }
   if (url.pathname === "/admin/page") {
-    const name = url.searchParams.get("name") === "faqs" ? "faqs" : "about";
-    return adminPage(`<h1>Edit ${name === "faqs" ? "FAQs" : "About"}</h1><form class="admin" method="post" action="/admin/page"><input type="hidden" name="name" value="${name}"><textarea name="body" rows="24">${esc(data.pages[name] ?? defaults[name])}</textarea><button class="button">Save</button></form>`);
+    const wanted = url.searchParams.get("name");
+    const name = Object.hasOwn(PAGES, wanted) ? wanted : "about";
+    return adminPage(`<h1>Edit ${PAGES[name]}</h1><form class="admin" method="post" action="/admin/page"><input type="hidden" name="name" value="${name}"><textarea name="body" rows="24">${esc(data.pages[name] ?? defaults[name])}</textarea><button class="button">Save</button></form>`);
   }
   const rows = data.posts.map((p) => `<li><a href="/admin/edit?id=${p.id}">${esc(p.title)}</a>${p.draft ? " (draft)" : ""}
 <form method="post" action="/admin/delete"><input type="hidden" name="id" value="${p.id}"><label><input type="checkbox" required> Yes, delete</label> <button>Delete</button></form></li>`).join("");
   return layout("Admin", "/admin", `<div class="box">${postForm()}</div><div class="box"><h2>Your posts</h2><ul>${rows || "<li>None yet</li>"}</ul>
-<p><a href="/admin/page?name=about">Edit About</a> · <a href="/admin/page?name=faqs">Edit FAQs</a></p>
+<p><a href="/admin/page?name=about">Edit About</a> · <a href="/admin/page?name=faqs">Edit FAQs</a> · <a href="/admin/page?name=privacy">Edit Privacy Policy</a></p>
 <form method="post" action="/admin/logout"><button class="button">Sign out</button></form></div>`, data.posts.filter((p) => !p.draft));
 }
 
@@ -204,9 +222,17 @@ export default {
       const posts = data.posts.filter((p) => !p.draft);
       const page = Math.max(1, parseInt(url.searchParams.get("page")) || 1);
       if (path === "/") return listing("Homepage", "/", posts, posts, page);
-      if (path === "/about" || path === "/faqs") {
-        const name = path.slice(1);
-        const title = name === "faqs" ? "FAQs" : "About";
+      if (path === "/robots.txt") {
+        return new Response(`User-agent: *\nDisallow: /admin\n\nSitemap: ${SITE}/sitemap.xml\n`, { headers: { "content-type": "text/plain" } });
+      }
+      if (path === "/sitemap.xml") {
+        const sections = [...new Set(posts.flatMap((p) => [p.section.split("/")[0], p.section]))].map((x) => `/category/${x}`);
+        const urls = ["/", "/about", "/faqs", "/privacy", ...sections, ...posts.map((p) => `/post/${p.slug}`)];
+        return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map((u) => `<url><loc>${esc(SITE + u)}</loc></url>`).join("")}</urlset>`, { headers: { "content-type": "application/xml" } });
+      }
+      const name = path.slice(1);
+      if (Object.hasOwn(PAGES, name)) {
+        const title = PAGES[name];
         return layout(title, path, `<article class="box"><h1>${title}</h1>${format(data.pages[name] ?? defaults[name])}</article>`, posts);
       }
       if (path === "/search") {
@@ -225,7 +251,9 @@ export default {
         if (p && (!p.draft || (env.ADMIN_PASSWORD && (await signedIn(request, env))))) {
           const download = p.download ? `<p><a class="button" href="${esc(p.download)}">Download ${esc(p.download.split("/").pop())}</a></p>` : "";
           const link = p.link ? `<p><a class="button" href="${esc(p.link)}">Get the download</a></p>` : "";
-          return layout(p.title, path, `<article class="box"><h1>${esc(p.title)}</h1>${meta(p)}${cover(p)}${format(p.body)}${p.images.map((i) => `<p><img src="${esc(i)}" alt=""></p>`).join("")}${download}${link}</article>`, posts);
+          return layout(p.title, path, `<article class="box"><h1>${esc(p.title)}</h1>${meta(p)}${cover(p)}${format(p.body)}${p.images.map((i) => `<p><img src="${esc(i)}" alt=""></p>`).join("")}${download}${link}</article>`, posts, 200, {
+            description: p.body.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/[#*]/g, "").replace(/\s+/g, " ").trim().slice(0, 155),
+            image: p.cover || null });
         }
       }
       return layout("Not found", path, '<div class="box"><h1>Page not found</h1></div>', posts, 404);
