@@ -53,7 +53,7 @@ function respond(body, status = 200, extra = {}) {
     "x-content-type-options": "nosniff", "referrer-policy": "same-origin", ...extra } });
 }
 function layout(title, path, main, posts = [], status = 200, seo = {}) {
-  const fullTitle = path === "/" ? "SoKrucial Sims | A Sims blog" : `${title} | SoKrucial Sims`;
+  const fullTitle = path === "/" ? "S★KRUCIAL Sims" : `${title} | S★KRUCIAL Sims`;
   const description = esc(seo.description || DESCRIPTION);
   const canonical = esc(SITE + path);
   const image = esc(seo.image ? SITE + seo.image : SITE + "/logo.png");
