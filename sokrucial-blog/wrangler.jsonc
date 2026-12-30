@@ -1,0 +1,8 @@
+{
+  "name": "sokrucial-blog",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./public" },
+  // Storage for posts and uploads. Cloudflare creates the bucket on first deploy.
+  "r2_buckets": [{ "binding": "BUCKET" }]
+}
