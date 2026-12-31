@@ -89,3 +89,339 @@ button.button{font:inherit;font-weight:700;margin-top:14px}
 #page-editor-form .save-status {
   margin-top: 12px;
 }
+
+/* =========================================================
+   SOKRUCIAL STUDIO
+   BRAND-ALIGNED ADMIN THEME
+   Signature palette: Leopard Yellow / Black / Cream / White
+   ========================================================= */
+
+:root {
+  --admin-ink: #232117;
+  --admin-cream: #d4d0b0;
+  --admin-yellow: #fee94e;
+  --admin-brown: #6e3f21;
+  --admin-green: #5fd01c;
+  --admin-white: #ffffff;
+  --admin-border: #494536;
+}
+
+/* Main workspace */
+
+.admin-shell {
+  color: var(--admin-cream);
+  background: var(--admin-ink);
+}
+
+/* Sidebar */
+
+.admin-sidebar {
+  background: #17160f;
+  color: var(--admin-cream);
+  border-right: 1px solid var(--admin-border);
+}
+
+.admin-sidebar > a:not(.admin-brand) {
+  color: var(--admin-cream);
+  border-left-color: transparent;
+  transition: background .2s ease, color .2s ease;
+}
+
+.admin-sidebar > a.active,
+.admin-sidebar > a:hover {
+  background: #343020;
+  border-left-color: var(--admin-yellow);
+  color: var(--admin-yellow);
+}
+
+.admin-brand {
+  color: var(--admin-yellow);
+}
+
+.admin-brand span {
+  color: var(--admin-cream);
+}
+
+.sidebar-label,
+.eyebrow,
+.admin-topline {
+  color: var(--admin-cream);
+  opacity: .75;
+}
+
+/* Main panels */
+
+.admin-panel {
+  background: #2d2a1f;
+  color: var(--admin-cream);
+  border: 1px solid var(--admin-border);
+}
+
+.admin-panel h1,
+.admin-panel h2 {
+  color: var(--admin-yellow);
+}
+
+.admin-panel h1 {
+  font-weight: 800;
+}
+
+.muted {
+  color: #d4d0b0;
+  opacity: .8;
+}
+
+.admin-link {
+  color: var(--admin-yellow);
+}
+
+.admin-link:hover {
+  color: var(--admin-white);
+}
+
+/* Dashboard statistics */
+
+.stat-grid > div {
+  background: #1c1a12;
+  border: 1px solid var(--admin-border);
+}
+
+.stat-grid strong {
+  color: var(--admin-yellow);
+}
+
+.stat-grid span {
+  color: var(--admin-cream);
+}
+
+/* Posts and content rows */
+
+.post-row {
+  border-top-color: var(--admin-border);
+}
+
+.post-row small {
+  color: var(--admin-cream);
+  opacity: .75;
+}
+
+.row-actions {
+  gap: 12px;
+}
+
+.admin-logout,
+.text-button {
+  color: var(--admin-yellow);
+}
+
+.admin-logout:hover,
+.text-button:hover {
+  color: var(--admin-white);
+}
+
+/* Editor forms */
+
+.editor-form label {
+  color: var(--admin-cream);
+}
+
+.editor-form input:not([type=checkbox]),
+.editor-form select,
+.editor-form textarea,
+#page-editor-form textarea {
+  background: #fff !important;
+  color: #232117 !important;
+  border: 1px solid #b5ad85 !important;
+  border-radius: 3px;
+}
+
+.editor-form input:focus,
+.editor-form select:focus,
+.editor-form textarea:focus,
+#page-editor-form textarea:focus {
+  outline: 2px solid var(--admin-yellow);
+  outline-offset: 2px;
+}
+
+/* Visual editor */
+
+.visual-editor {
+  background: #fff;
+  color: #232117;
+  border: 1px solid #b5ad85;
+}
+
+.visual-editor:focus {
+  outline: 2px solid var(--admin-yellow);
+  outline-offset: 2px;
+}
+
+.visual-editor h1,
+.visual-editor h2,
+.visual-editor h3 {
+  color: var(--admin-ink);
+}
+
+.visual-editor blockquote {
+  border-left: 4px solid var(--admin-yellow);
+}
+
+.editor-help,
+.save-status {
+  color: var(--admin-cream);
+}
+
+.save-status[data-state="saved"] {
+  color: var(--admin-yellow);
+}
+
+.save-status[data-state="error"] {
+  color: #ff9a80;
+}
+
+/* Editor toolbar */
+
+.editor-toolbar {
+  background: #17160f;
+  border-color: var(--admin-border);
+}
+
+.editor-toolbar button {
+  background: #343020;
+  color: var(--admin-cream);
+  border: 1px solid #665c3c;
+}
+
+.editor-toolbar button:hover,
+.editor-toolbar button[aria-pressed="true"] {
+  background: var(--admin-yellow);
+  color: var(--admin-ink);
+  border-color: var(--admin-yellow);
+}
+
+/* Primary and secondary buttons */
+
+.admin-button {
+  border: 1px solid var(--admin-yellow);
+  transition: background .2s ease, color .2s ease;
+}
+
+.admin-button.primary {
+  background: var(--admin-yellow);
+  color: var(--admin-ink);
+}
+
+.admin-button.primary:hover {
+  background: var(--admin-white);
+  border-color: var(--admin-white);
+}
+
+.admin-button.secondary {
+  background: transparent;
+  color: var(--admin-yellow);
+}
+
+.admin-button.secondary:hover {
+  background: var(--admin-yellow);
+  color: var(--admin-ink);
+}
+
+/* Preview banner */
+
+.preview-banner {
+  background: var(--admin-yellow);
+  color: var(--admin-ink);
+}
+
+.preview-banner a {
+  color: var(--admin-ink);
+}
+
+/* Media library */
+
+.block-palette {
+  background: #17160f;
+  color: var(--admin-cream);
+  border: 1px solid var(--admin-border);
+}
+
+.block-palette button,
+.copy-media {
+  background: #343020;
+  color: var(--admin-yellow);
+  border: 1px solid var(--admin-yellow);
+}
+
+.block-palette button:hover,
+.copy-media:hover {
+  background: var(--admin-yellow);
+  color: var(--admin-ink);
+}
+
+.media-card {
+  background: #1c1a12;
+  border-color: var(--admin-border);
+  color: var(--admin-cream);
+}
+
+.media-card code,
+.media-card small {
+  color: var(--admin-cream);
+}
+
+.media-file-icon {
+  background: #343020;
+  color: var(--admin-yellow);
+}
+
+.media-drop-active {
+  outline-color: var(--admin-yellow);
+}
+
+/* Content block drag and drop */
+
+.visual-editor .block-drop-target {
+  outline-color: var(--admin-yellow);
+}
+
+/* Comments */
+
+.comment {
+  border-top-color: var(--admin-border);
+}
+
+.comment small {
+  color: var(--admin-cream);
+  opacity: .7;
+}
+
+.comments input:not([type=radio]),
+.comments textarea {
+  border: 1px solid #b5ad85;
+  background: #fff;
+  color: var(--admin-ink);
+}
+
+/* General focus accessibility */
+
+.admin-shell button:focus-visible,
+.admin-shell a:focus-visible,
+.admin-shell input:focus-visible,
+.admin-shell select:focus-visible,
+.admin-shell textarea:focus-visible {
+  outline: 2px solid var(--admin-yellow);
+  outline-offset: 3px;
+}
+
+/* Responsive layout */
+
+@media(max-width:760px) {
+  .admin-sidebar {
+    border-right: 0;
+    border-bottom: 2px solid var(--admin-yellow);
+  }
+
+  .admin-panel {
+    background: #2d2a1f;
+  }
+}
