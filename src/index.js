@@ -66,7 +66,7 @@ function layout(title, path, main, posts = [], status = 200, seo = {}) {
   const description = esc(seo.description || DESCRIPTION);
   const canonical = esc(SITE + path);
   const image = esc(seo.image ? SITE + seo.image : SITE + "/logo.png");
-  const hidden = status !== 200 || path === "/admin" || path === "/search";
+  const hidden = status !== 200 || !!seo.noindex || path === "/admin" || path === "/search";
   const head = `<meta name="description" content="${description}">
 ${hidden ? '<meta name="robots" content="noindex">' : `<link rel="canonical" href="${canonical}">`}
 <meta property="og:type" content="${seo.image !== undefined ? "article" : "website"}">
@@ -137,7 +137,16 @@ function savePostData(data, values) {
 
 /* ---------- extended publishing, taxonomy, media and community ---------- */
 const cleanText = (v, max=200) => String(v || "").replace(/[<>]/g, "").trim().slice(0,max);
-function ensureData(d) { d.posts ||= []; d.pages ||= {}; d.categories ||= []; d.tags ||= []; d.comments ||= []; d.media ||= []; d.editDrafts ||= {}; }
+function ensureData(d) {
+  d.posts ||= [];
+  d.pages ||= {};
+  d.pageDrafts ||= {};
+  d.categories ||= [];
+  d.tags ||= [];
+  d.comments ||= [];
+  d.media ||= [];
+  d.editDrafts ||= {};
+}
 function publicComments(d, postId) { return (d.comments || []).filter(c => c.postId === postId && c.status === "approved"); }
 function commentMarkup(comments, clientId="") { return `<section class="box comments"><h2>Community notes</h2>${comments.map(c=>`<article class="comment"><strong>${esc(c.displayName)}</strong><small>${esc(c.date)}</small><p>${esc(c.body)}</p></article>`).join("") || "<p>No public comments yet. Be the first to leave a note.</p>"}<h3>Leave a comment</h3><form method="post" action="/comment"><input type="hidden" name="postId" value="__POST_ID__"><label>How should we display you?</label><div class="field-row"><label><input type="radio" name="identity" value="anonymous" checked> KRU Member (anonymous)</label><label><input type="radio" name="identity" value="google"> Google sign-in</label></div><label>Public nickname (required with Google; ignored for anonymous)</label><input name="nickname" maxlength="32" placeholder="Choose a nickname"><label>Comment</label><textarea name="body" rows="4" maxlength="2000" required></textarea><input type="hidden" name="credential"><div class="google-signin" data-client-id="${esc(clientId)}"><div id="google-signin-button"></div><small>Google sign-in is optional. You can remain anonymous.</small></div><input name="website" tabindex="-1" autocomplete="off" class="honeypot"><button class="button">Submit for moderation</button><p class="muted">Comments are reviewed before appearing. Your email is never displayed.</p></form></section>`; }
 function taxonomyPage(data) { const cats=(data.categories||[]).map(c=>`<li>${esc(c.name)} <small>/${esc(c.slug)}</small><form method="post" action="/admin/taxonomy"><input type="hidden" name="kind" value="category"><input type="hidden" name="action" value="delete"><input type="hidden" name="slug" value="${esc(c.slug)}"><button class="text-button">Remove</button></form></li>`).join(""); const tags=(data.tags||[]).map(t=>`<li>${esc(t.name)} <form method="post" action="/admin/taxonomy"><input type="hidden" name="kind" value="tag"><input type="hidden" name="action" value="delete"><input type="hidden" name="slug" value="${esc(t.slug)}"><button class="text-button">Remove</button></form></li>`).join(""); return `<section class="admin-panel"><h1>Categories &amp; tags</h1><div class="field-row"><div><h2>Categories</h2><form class="admin" method="post" action="/admin/taxonomy"><input type="hidden" name="kind" value="category"><input name="name" placeholder="Category name" required><button class="admin-button primary">Add category</button></form><ul>${cats||"<li>No custom categories yet.</li>"}</ul></div><div><h2>Tags</h2><form class="admin" method="post" action="/admin/taxonomy"><input type="hidden" name="kind" value="tag"><input name="name" placeholder="Tag name" required><button class="admin-button primary">Add tag</button></form><ul>${tags||"<li>No tags yet.</li>"}</ul></div></div></section>`; }
@@ -160,7 +169,22 @@ function postForm(p = {}) {
 <p class="editor-help">Autosaves a private draft while you work. Use Preview to check the post before publishing.</p><p id="save-status" class="save-status" role="status">Changes not yet saved</p>
 <div class="field-row media-fields"><div><label>Cover image</label><input type="file" name="cover" accept="image/png,image/jpeg,image/gif,image/webp">${keep("cover", "cover")}</div><div><label>Additional images</label><input type="file" name="images" multiple accept="image/png,image/jpeg,image/gif,image/webp">${keep("images", "extra pictures")}</div><div><label>Download file</label><input type="file" name="download">${keep("download", "download")}</div></div>
 <label>External download link</label><input name="link" type="url" placeholder="https://" value="${esc(p.link)}">
-<div class="editor-actions"><button class="admin-button secondary" type="button" id="preview-post">Preview</button><button class="admin-button secondary" type="button" id="save-draft">Save draft</button><button class="admin-button primary" type="submit">${p.draft ? "Publish / Save" : "Save changes"}</button></div></form></section>`;
+<div class="editor-actions">
+  <button
+    class="admin-button secondary"
+    type="button"
+    id="preview-page"
+  >
+    Preview
+  </button>
+
+  <button
+    class="admin-button primary"
+    type="submit"
+  >
+    Save page
+  </button>
+</div></form></section>`;
 }
 async function admin(request, env, url) {
   if (!env.ADMIN_PASSWORD || env.ADMIN_PASSWORD.length < 12) return adminPage("<h1>Almost there</h1><p>Add a secret named ADMIN_PASSWORD (12 or more characters) in your Worker's settings.</p>", 503);
@@ -190,15 +214,61 @@ async function admin(request, env, url) {
     await save(env, (d) => { ensureData(d); const id=String(values.id||""); const existing=d.posts.find(p=>p.id===id); const draftValues={title:String(values.title).trim(),section:String(values.section||"sims-4/sims"),body:String(values.body||""),link:values.link===undefined?undefined:String(values.link),category:String(values.category||""),tags:Array.isArray(values.tags)?values.tags:[],publishAt:String(values.publishAt||"")}; if(existing && !existing.draft){d.editDrafts[id]={...draftValues,id}; result={id,slug:existing.slug};} else {result=savePostData(d,{...draftValues,id});} });
     return Response.json({ ok: true, ...result, savedAt: new Date().toISOString() });
   }
+    // Save a private working copy of a static page.
+  if (post && url.pathname === "/admin/page-autosave") {
+    let values;
+
+    try {
+      values = await request.json();
+    } catch {
+      return Response.json(
+        { ok: false, error: "The autosave request was not valid JSON." },
+        { status: 400 }
+      );
+    }
+
+    const name = String(values.name || "");
+
+    if (!Object.hasOwn(PAGES, name)) {
+      return Response.json(
+        { ok: false, error: "Unknown page." },
+        { status: 400 }
+      );
+    }
+
+    const body = String(values.body || "");
+
+    await save(env, (d) => {
+      ensureData(d);
+      d.pageDrafts[name] = {
+        body,
+        savedAt: new Date().toISOString()
+      };
+    });
+
+    return Response.json({
+      ok: true,
+      name,
+      savedAt: new Date().toISOString()
+    });
+  }
   if (post) {
     if (Number(request.headers.get("content-length")) > MAX_UPLOAD) return adminPage("<p>Those uploads are over 90 MB. Go back and use a download link for the large file.</p>", 413);
     const form = await request.formData();
     const text = (k) => String(form.get(k) || "").trim();
     const files = (k) => form.getAll(k).filter((f) => typeof f === "object" && f.size > 0);
     if (url.pathname === "/admin/logout") return redirect("/", cookie("", 0));
-    if (url.pathname === "/admin/page") {
-      const name = Object.hasOwn(PAGES, text("name")) ? text("name") : "about";
-      await save(env, (d) => { d.pages[name] = text("body"); });
+       if (url.pathname === "/admin/page") {
+      const name = Object.hasOwn(PAGES, text("name"))
+        ? text("name")
+        : "about";
+
+      await save(env, (d) => {
+        ensureData(d);
+        d.pages[name] = text("body");
+        delete d.pageDrafts[name];
+      });
+
       return redirect("/" + name);
     }
     if (url.pathname === "/admin/delete") {
@@ -234,7 +304,10 @@ async function admin(request, env, url) {
   if (url.pathname === "/admin/page") {
     const wanted = url.searchParams.get("name");
     const name = Object.hasOwn(PAGES, wanted) ? wanted : "about";
-    const raw = data.pages[name] ?? defaults[name];
+    const raw =
+  data.pageDrafts?.[name]?.body ??
+  data.pages[name] ??
+  defaults[name];
 
 return adminPage(`
 <section class="admin-panel editor-panel">
@@ -347,10 +420,12 @@ return adminPage(`
       aria-label="Markdown source"
       hidden
     >${esc(raw)}</textarea>
-
-    <p class="editor-help">
-      Your changes are saved when you select Save page.
-    </p>
+    
+<p class="editor-help">
+  Your work autosaves privately while you edit. Select Preview to check
+  your changes without publishing them. Select Save page when you're
+  ready to update the live page.
+</p>
 
     <p
       id="page-save-status"
@@ -399,6 +474,62 @@ export default {
     try {
       if (path.startsWith("/files/")) return await serveFile(env, path);
       if (path === "/admin" || path.startsWith("/admin/")) {
+                // Private preview for static pages.
+        if (path.startsWith("/admin/page-preview/")) {
+          if (!(await signedIn(request, env))) {
+            return redirect("/admin");
+          }
+
+          const name = path.slice("/admin/page-preview/".length);
+
+          if (!Object.hasOwn(PAGES, name)) {
+            return adminPage(
+              "<h1>Preview unavailable</h1><p>That page could not be found.</p>",
+              404
+            );
+          }
+
+          const { data } = await load(env);
+          ensureData(data);
+
+          const body =
+            data.pageDrafts?.[name]?.body ??
+            data.pages[name] ??
+            defaults[name];
+
+          const banner = `
+            <div class="preview-banner">
+              PRIVATE PREVIEW · Not visible to visitors
+              <a href="/admin/page?name=${encodeURIComponent(name)}">
+                Return to editor
+              </a>
+            </div>
+          `;
+
+          const preview = layout(
+            `${PAGES[name]} · Private preview`,
+            `/${name}`,
+            `${banner}<article class="box">
+              <h1>${esc(PAGES[name])}</h1>
+              ${format(body)}
+            </article>`,
+            data.posts.filter(
+              p => !p.draft &&
+                (!p.scheduled || new Date(p.publishAt).getTime() <= Date.now())
+            ),
+            200,
+            { noindex: true }
+          );
+
+          return new Response(await preview.text(), {
+            status: 200,
+            headers: {
+              "content-type": "text/html; charset=utf-8",
+              "cache-control": "private, no-store",
+              "x-robots-tag": "noindex, nofollow"
+            }
+          });
+        }
         if (path.startsWith("/admin/preview/") && !(await signedIn(request, env))) return redirect("/admin");
         if (path.startsWith("/admin/preview/")) {
           const { data } = await load(env);
