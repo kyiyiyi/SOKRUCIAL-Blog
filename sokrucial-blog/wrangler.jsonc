@@ -2,7 +2,15 @@
   "name": "sokrucial-blog",
   "main": "src/index.js",
   "compatibility_date": "2026-12-01",
+  "triggers": { "crons": ["* * * * *"] },
   "assets": { "directory": "./public" },
-  // Storage for posts and uploads. Cloudflare creates the bucket on first deploy.
-  "r2_buckets": [{ "binding": "BUCKET" }]
-}
+  "vars": {
+	"GOOGLE_CLIENT_ID": "309062870966-f7pjlv7g6e9f0m3b8sq14uil8aefp9k0.apps.googleusercontent.com"
+  },
+  // Set bucket_name to the existing R2 bucket that stores data.json and uploads before deploying.
+ "r2_buckets": [
+  {
+    "binding": "BUCKET",
+    "bucket_name": "sokrucial-blog-bucket"
+  }
+]
