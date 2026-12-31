@@ -1,316 +1,407 @@
 (() => {
   document.querySelectorAll('.copy-media').forEach(button => button.addEventListener('click', async () => { try { await navigator.clipboard.writeText(button.dataset.url); button.textContent='Copied'; } catch { button.textContent='Select URL above'; } }));
   document.querySelectorAll('.media-card[data-image=true]').forEach(card => { card.draggable=true; card.addEventListener('dragstart', e=>e.dataTransfer.setData('text/plain', card.querySelector('code')?.textContent||'')); });
-  // PAGE EDITOR INITIALIZATION
-const pageForm = document.querySelector('#page-editor-form');
+    // PAGE EDITOR INITIALIZATION
+  const pageForm = document.querySelector('#page-editor-form');
 
-if (pageForm) {
-  const visual = document.querySelector('#page-visual-editor');
-  const markdown = document.querySelector('#page-markdown-editor');
-  const modeButton = document.querySelector('#page-editor-mode');
-  const status = document.querySelector('#page-save-status');
+  if (pageForm) {
+    const visual = pageForm.querySelector('#page-visual-editor');
+    const markdown = pageForm.querySelector('#page-markdown-editor');
+    const modeButton = pageForm.querySelector('#page-editor-mode');
+    const status = pageForm.querySelector('#page-save-status');
+    const previewButton = pageForm.querySelector('#preview-page');
+    const nameField = pageForm.querySelector('[name="name"]');
 
-  let sourceMode = false;
+    let sourceMode = false;
+    let timer = null;
+    let saving = false;
+    let changed = false;
+    let lastSaved = '';
 
-  const escapeHtml = (value) =>
-    String(value).replace(/[&<>"']/g, character => ({
-      '&': '&amp;',
-      '<': '&lt;',
-      '>': '&gt;',
-      '"': '&quot;',
-      "'": '&#39;'
-    })[character]);
+    const escapeHtml = (value) =>
+      String(value).replace(/[&<>"']/g, character => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+      })[character]);
 
-  const htmlToMarkdown = (html) => {
-    const doc = new DOMParser().parseFromString(
-      html,
-      'text/html'
-    );
+    const htmlToMarkdown = (html) => {
+      const doc = new DOMParser().parseFromString(html, 'text/html');
 
-    const walk = (node) => {
-      if (node.nodeType === Node.TEXT_NODE) {
-        return node.nodeValue;
-      }
+      const walk = (node) => {
+        if (node.nodeType === Node.TEXT_NODE) {
+          return node.nodeValue;
+        }
 
-      if (node.nodeType !== Node.ELEMENT_NODE) {
-        return '';
-      }
+        if (node.nodeType !== Node.ELEMENT_NODE) {
+          return '';
+        }
 
-      const tag = node.tagName.toLowerCase();
+        const tag = node.tagName.toLowerCase();
+        const inner = [...node.childNodes].map(walk).join('');
 
-      const inner = [...node.childNodes]
+        if (tag === 'strong' || tag === 'b') {
+          return `**${inner}**`;
+        }
+
+        if (tag === 'em' || tag === 'i') {
+          return `*${inner}*`;
+        }
+
+        if (tag === 'h2') {
+          return `## ${inner}\n\n`;
+        }
+
+        if (tag === 'blockquote') {
+          return `> ${inner}\n\n`;
+        }
+
+        if (tag === 'li') {
+          return `- ${inner}\n`;
+        }
+
+        if (tag === 'ul' || tag === 'ol') {
+          return `${inner}\n`;
+        }
+
+        if (tag === 'a') {
+          return `[${inner}](${node.getAttribute('href') || 'https://'})`;
+        }
+
+        if (tag === 'img') {
+          return `![${node.getAttribute('alt') || ''}](${node.getAttribute('src') || ''})`;
+        }
+
+        if (tag === 'figure') {
+          return `${inner}\n\n`;
+        }
+
+        if (tag === 'br') {
+          return '\n';
+        }
+
+        if (tag === 'p' || tag === 'div') {
+          return `${inner}\n\n`;
+        }
+
+        return inner;
+      };
+
+      return [...doc.body.childNodes]
         .map(walk)
-        .join('');
-
-      if (tag === 'strong' || tag === 'b') {
-        return `**${inner}**`;
-      }
-
-      if (tag === 'em' || tag === 'i') {
-        return `*${inner}*`;
-      }
-
-      if (tag === 'h2') {
-        return `## ${inner}\n\n`;
-      }
-
-      if (tag === 'blockquote') {
-        return `> ${inner}\n\n`;
-      }
-
-      if (tag === 'li') {
-        return `- ${inner}\n`;
-      }
-
-      if (tag === 'ul' || tag === 'ol') {
-        return `${inner}\n`;
-      }
-
-      if (tag === 'a') {
-        return `[${inner}](${node.getAttribute('href') || 'https://'})`;
-      }
-
-      if (tag === 'img') {
-        return `![${node.getAttribute('alt') || ''}](${node.getAttribute('src') || ''})`;
-      }
-
-      if (tag === 'figure') {
-        return `${inner}\n\n`;
-      }
-
-      if (tag === 'br') {
-        return '\n';
-      }
-
-      if (tag === 'p' || tag === 'div') {
-        return `${inner}\n\n`;
-      }
-
-      return inner;
+        .join('')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim();
     };
 
-    return [...doc.body.childNodes]
-      .map(walk)
-      .join('')
-      .replace(/\n{3,}/g, '\n\n')
-      .trim();
-  };
+    const markdownToHtml = (text) => {
+      return String(text)
+        .split(/\n\s*\n/)
+        .map(block => {
+          const safe = escapeHtml(block);
 
-  const markdownToHtml = (text) => {
-    return text
-      .split(/\n\s*\n/)
-      .map(block => {
-        const safe = escapeHtml(block);
+          const inline = safe
+            .replace(
+              /!\[([^\]]*)\]\((\/files\/[^\s)]+)\)/g,
+              '<img alt="$1" src="$2">'
+            )
+            .replace(
+              /\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g,
+              '<a href="$2" rel="noopener noreferrer">$1</a>'
+            )
+            .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+            .replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
 
-        const inline = safe
-          .replace(
-            /!\[([^\]]*)\]\((\/files\/[^\s)]+)\)/g,
-            '<img alt="$1" src="$2">'
-          )
-          .replace(
-            /\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g,
-            '<a href="$2">$1</a>'
-          )
-          .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-          .replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
-
-        if (safe.startsWith('## ')) {
-          return `<h2>${inline.slice(3)}</h2>`;
-        }
-
-        if (safe.startsWith('> ')) {
-          return `<blockquote>${inline.slice(2)}</blockquote>`;
-        }
-
-        if (safe.split('\n').every(line => /^[-*] /.test(line))) {
-          return `<ul>${safe.split('\n').map(line =>
-            `<li>${line.slice(2)}</li>`
-          ).join('')}</ul>`;
-        }
-
-        return `<p>${inline.replace(/\n/g, '<br>')}</p>`;
-      })
-      .join('');
-  };
-
-  const getBody = () => {
-    return sourceMode
-      ? markdown.value
-      : htmlToMarkdown(visual.innerHTML);
-  };
-
-  const setStatus = (message, state = '') => {
-    status.textContent = message;
-    status.dataset.state = state;
-  };
-
-  // Track unsaved changes.
-  visual.addEventListener('input', () => {
-    setStatus('Unsaved changes', 'pending');
-  });
-
-  markdown.addEventListener('input', () => {
-    setStatus('Unsaved changes', 'pending');
-  });
-
-  // Switch between Visual and Markdown modes.
-  modeButton.addEventListener('click', () => {
-    if (!sourceMode) {
-      markdown.value = getBody();
-
-      visual.hidden = true;
-      markdown.hidden = false;
-
-      modeButton.textContent = 'Visual mode';
-      modeButton.setAttribute('aria-pressed', 'true');
-    } else {
-      visual.innerHTML = markdownToHtml(markdown.value);
-
-      markdown.hidden = true;
-      visual.hidden = false;
-
-      modeButton.textContent = 'Markdown mode';
-      modeButton.setAttribute('aria-pressed', 'false');
-    }
-
-    sourceMode = !sourceMode;
-  });
-
-  // Formatting toolbar.
-  pageForm.querySelectorAll('[data-page-command]')
-    .forEach(button => {
-      button.addEventListener('click', () => {
-        if (sourceMode) return;
-
-        visual.focus();
-
-        const command = button.dataset.pageCommand;
-
-        if (command === 'createLink') {
-          const url = prompt('Paste a secure HTTPS link:');
-
-          if (url && /^https:\/\//i.test(url)) {
-            document.execCommand('createLink', false, url);
+          if (safe.startsWith('## ')) {
+            return `<h2>${inline.slice(3)}</h2>`;
           }
-        } else {
-          document.execCommand(
-            command,
-            false,
-            button.dataset.value || null
-          );
-        }
 
-        setStatus('Unsaved changes', 'pending');
-      });
+          if (safe.startsWith('> ')) {
+            return `<blockquote>${inline.slice(2)}</blockquote>`;
+          }
+
+          const lines = safe.split('\n');
+
+          if (lines.every(line => /^[-*] /.test(line))) {
+            return `<ul>${lines.map(line =>
+              `<li>${line.slice(2)}</li>`
+            ).join('')}</ul>`;
+          }
+
+          if (lines.every(line => /^\d+\. /.test(line))) {
+            return `<ol>${lines.map(line =>
+              `<li>${line.replace(/^\d+\. /, '')}</li>`
+            ).join('')}</ol>`;
+          }
+
+          return `<p>${inline.replace(/\n/g, '<br>')}</p>`;
+        })
+        .join('');
+    };
+
+    const getBody = () => {
+      return sourceMode
+        ? markdown.value
+        : htmlToMarkdown(visual.innerHTML);
+    };
+
+    const setStatus = (message, state = '') => {
+      status.textContent = message;
+      status.dataset.state = state;
+    };
+
+    const snapshot = () => JSON.stringify({
+      name: nameField.value,
+      body: getBody()
     });
 
-  // Insert content blocks.
-  pageForm.querySelectorAll('[data-page-insert]')
-    .forEach(button => {
-      button.addEventListener('click', () => {
-        if (sourceMode) {
-          setStatus('Switch to Visual mode to insert blocks.');
-          return;
+    const save = async (force = false) => {
+      if (saving) {
+        await new Promise(resolve => {
+          const wait = () => saving
+            ? setTimeout(wait, 80)
+            : resolve();
+          wait();
+        });
+      }
+
+      const snap = snapshot();
+
+      if (!force && snap === lastSaved) {
+        return true;
+      }
+
+      saving = true;
+      setStatus('Saving private working copy…', 'saving');
+
+      try {
+        const response = await fetch('/admin/page-autosave', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            name: nameField.value,
+            body: getBody()
+          })
+        });
+
+        const result = await response.json();
+
+        if (!response.ok || !result.ok) {
+          throw new Error(result.error || 'Page autosave failed.');
         }
 
-        const kind = button.dataset.pageInsert;
+        lastSaved = snap;
+        changed = snapshot() !== snap;
 
-        const snippets = {
-          h2: '<h2>New heading</h2>',
-          blockquote: '<blockquote>Quote goes here.</blockquote>',
-          ul: '<ul><li>List item</li><li>Another item</li></ul>'
-        };
+        setStatus(
+          changed
+            ? 'New changes waiting to save'
+            : `Private draft saved · ${new Date(result.savedAt).toLocaleTimeString([], {
+                hour: 'numeric',
+                minute: '2-digit'
+              })}`,
+          changed ? 'pending' : 'saved'
+        );
 
-        visual.focus();
+        return true;
+      } catch (error) {
+        setStatus(`${error.message} Please try again.`, 'error');
+        return false;
+      } finally {
+        saving = false;
+      }
+    };
 
-        if (kind === 'figure') {
-          const url = prompt(
-            'Paste the image URL copied from your Media Library:'
-          );
+    const schedule = () => {
+      changed = true;
+      setStatus('Unsaved changes', 'pending');
 
-          if (url && url.startsWith('/files/')) {
+      clearTimeout(timer);
+      timer = setTimeout(() => save(), 1800);
+    };
+
+    const insertImage = (url, alt = '') => {
+      if (!url.startsWith('/files/')) {
+        return;
+      }
+
+      const figure = document.createElement('figure');
+      const image = document.createElement('img');
+
+      image.src = url;
+      image.alt = alt;
+
+      figure.appendChild(image);
+      visual.appendChild(figure);
+
+      schedule();
+    };
+
+    // Visual and Markdown editing.
+    visual.addEventListener('input', schedule);
+    markdown.addEventListener('input', schedule);
+
+    modeButton.addEventListener('click', () => {
+      if (!sourceMode) {
+        markdown.value = getBody();
+        visual.hidden = true;
+        markdown.hidden = false;
+
+        modeButton.textContent = 'Visual mode';
+        modeButton.setAttribute('aria-pressed', 'true');
+      } else {
+        visual.innerHTML = markdownToHtml(markdown.value);
+        markdown.hidden = true;
+        visual.hidden = false;
+
+        modeButton.textContent = 'Markdown mode';
+        modeButton.setAttribute('aria-pressed', 'false');
+      }
+
+      sourceMode = !sourceMode;
+      schedule();
+    });
+
+    // Formatting toolbar.
+    pageForm.querySelectorAll('[data-page-command]')
+      .forEach(button => {
+        button.addEventListener('click', () => {
+          if (sourceMode) {
+            setStatus('Switch to Visual mode to use the formatting toolbar.');
+            return;
+          }
+
+          visual.focus();
+
+          const command = button.dataset.pageCommand;
+
+          if (command === 'createLink') {
+            const url = prompt('Paste a secure HTTPS link:');
+
+            if (url && /^https:\/\//i.test(url)) {
+              document.execCommand('createLink', false, url);
+            }
+          } else {
+            document.execCommand(
+              command,
+              false,
+              button.dataset.value || null
+            );
+          }
+
+          schedule();
+        });
+      });
+
+    // Insert reusable content blocks.
+    pageForm.querySelectorAll('[data-page-insert]')
+      .forEach(button => {
+        button.addEventListener('click', () => {
+          if (sourceMode) {
+            setStatus('Switch to Visual mode to insert content blocks.');
+            return;
+          }
+
+          const kind = button.dataset.pageInsert;
+
+          const snippets = {
+            h2: '<h2>New heading</h2>',
+            blockquote: '<blockquote>Quote goes here.</blockquote>',
+            ul: '<ul><li>List item</li><li>Another item</li></ul>'
+          };
+
+          visual.focus();
+
+          if (kind === 'figure') {
+            const url = prompt(
+              'Paste the image URL copied from your Media Library:'
+            );
+
+            if (!url || !url.startsWith('/files/')) {
+              return;
+            }
+
             const alt = prompt(
               'Enter descriptive alternative text for this image:'
             );
 
-            const figure = document.createElement('figure');
-            const image = document.createElement('img');
-
-            image.src = url;
-            image.alt = alt || '';
-
-            figure.appendChild(image);
-
-            const selection = window.getSelection();
-
-            if (selection.rangeCount) {
-              const range = selection.getRangeAt(0);
-
-              range.deleteContents();
-              range.insertNode(figure);
-            } else {
-              visual.appendChild(figure);
-            }
-
-            setStatus('Unsaved changes', 'pending');
+            insertImage(url, alt || '');
+          } else if (snippets[kind]) {
+            document.execCommand('insertHTML', false, snippets[kind]);
+            schedule();
           }
-
-        } else {
-          document.execCommand(
-            'insertHTML',
-            false,
-            snippets[kind]
-          );
-
-          setStatus('Unsaved changes', 'pending');
-        }
+        });
       });
+
+    // Drag images from the Media Library.
+    visual.addEventListener('dragover', event => {
+      if (event.dataTransfer.types.includes('text/plain')) {
+        event.preventDefault();
+        visual.classList.add('media-drop-active');
+      }
     });
 
-  // Drag images from the Media Library.
-  visual.addEventListener('dragover', event => {
-    if (event.dataTransfer.types.includes('text/plain')) {
+    visual.addEventListener('dragleave', event => {
+      if (!visual.contains(event.relatedTarget)) {
+        visual.classList.remove('media-drop-active');
+      }
+    });
+
+    visual.addEventListener('drop', event => {
+      const url = event.dataTransfer.getData('text/plain');
+
+      if (!url.startsWith('/files/')) {
+        return;
+      }
+
       event.preventDefault();
-      visual.classList.add('media-drop-active');
-    }
-  });
+      visual.classList.remove('media-drop-active');
 
-  visual.addEventListener('dragleave', () => {
-    visual.classList.remove('media-drop-active');
-  });
+      const alt = prompt(
+        'Enter descriptive alternative text for this image:'
+      );
 
-  visual.addEventListener('drop', event => {
-    const url = event.dataTransfer.getData('text/plain');
+      insertImage(url, alt || '');
+    });
 
-    if (!url.startsWith('/files/')) return;
+    // Preview the private working copy.
+    previewButton?.addEventListener('click', async () => {
+      clearTimeout(timer);
 
-    event.preventDefault();
+      const saved = await save(true);
 
-    visual.classList.remove('media-drop-active');
+      if (saved) {
+        window.location.href =
+          `/admin/page-preview/${encodeURIComponent(nameField.value)}`;
+      }
+    });
 
-    const alt = prompt(
-      'Enter descriptive alternative text for this image:'
-    );
+    // Convert Markdown to the form's body field before manual saving.
+    pageForm.addEventListener('submit', () => {
+      clearTimeout(timer);
 
-    const figure = document.createElement('figure');
-    const image = document.createElement('img');
+      markdown.value = getBody();
+      setStatus('Saving page…', 'saving');
+      changed = false;
+    });
 
-    image.src = url;
-    image.alt = alt || '';
+    // Warn before leaving with changes that have not autosaved.
+    window.addEventListener('beforeunload', event => {
+      if (changed) {
+        event.preventDefault();
+        event.returnValue = '';
+      }
+    });
 
-    figure.appendChild(image);
+    // The page editor may already have a private draft from an earlier visit.
+    lastSaved = snapshot();
+    changed = false;
+    setStatus('Ready', '');
 
-    visual.appendChild(figure);
-
-    setStatus('Unsaved changes', 'pending');
-  });
-
-  // Transfer the editor content into the existing page form.
-  pageForm.addEventListener('submit', () => {
-    markdown.value = getBody();
-
-    setStatus('Saving page…', 'saving');
-  });
 }
 const form = document.querySelector('#post-editor-form');
   if (!form) return;
@@ -410,9 +501,6 @@ const form = document.querySelector('#post-editor-form');
   visual.addEventListener('dragover', e=>{ if(draggedBlock){e.preventDefault();const target=e.target.closest('p,h2,blockquote,ul,ol,figure,hr');if(target&&target!==draggedBlock){target.classList.add('block-drop-target');}} else if(e.dataTransfer.types.includes('text/plain')){e.preventDefault();visual.classList.add('media-drop-active');} });
   visual.addEventListener('dragleave', e=>{const target=e.target.closest('p,h2,blockquote,ul,ol,figure,hr');target?.classList.remove('block-drop-target');if(!draggedBlock)visual.classList.remove('media-drop-active');});
   visual.addEventListener('drop', e=>{ if(draggedBlock){e.preventDefault();const target=e.target.closest('p,h2,blockquote,ul,ol,figure,hr');if(target&&target!==draggedBlock){const r=target.getBoundingClientRect();target.parentNode.insertBefore(draggedBlock,e.clientY>r.top+r.height/2?target.nextSibling:target);}visual.querySelectorAll('.block-drop-target').forEach(el=>el.classList.remove('block-drop-target'));draggedBlock=null;markBlocks();schedule();return;} const url=e.dataTransfer.getData('text/plain'); if(url.startsWith('/files/')){e.preventDefault();visual.classList.remove('media-drop-active');visual.focus();document.execCommand('insertHTML',false,'<figure><img src="'+url+'" alt=""></figure>');markBlocks();schedule();} });
-  visual.addEventListener('dragleave', ()=>visual.classList.remove('media-drop-active'));
-  visual.addEventListener('drop', e=>{ const url=e.dataTransfer.getData('text/plain'); if(url.startsWith('/files/')){e.preventDefault();visual.classList.remove('media-drop-active');visual.focus();document.execCommand('insertHTML',false,'<figure><img src="'+url+'" alt=""></figure>');schedule();} });
-
   document.querySelectorAll('.editor-toolbar [data-command]').forEach(button => button.addEventListener('click', () => {
     if (sourceMode) return;
     visual.focus();
